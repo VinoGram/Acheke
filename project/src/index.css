@@ -1,0 +1,157 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --font-display: 'Playfair Display', Georgia, serif;
+    --font-body: 'Inter', system-ui, sans-serif;
+  }
+
+  @supports (-webkit-touch-callout: none) {
+    :root {
+      --font-body: -apple-system, 'SF Pro Text', 'Helvetica Neue', sans-serif;
+    }
+  }
+
+  @media screen and (-webkit-min-device-pixel-ratio: 0) and (min-resolution: 0.001dpcm) {
+    @supports not (-webkit-touch-callout: none) {
+      :root {
+        --font-body: 'Roboto', 'Google Sans', sans-serif;
+      }
+    }
+  }
+
+  html, body {
+    background-color: #ffffff;
+  }
+
+  body {
+    font-family: var(--font-body);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  #root {
+    position: relative;
+    z-index: 1;
+  }
+
+  h1, h2, h3 {
+    font-family: var(--font-display);
+  }
+}
+
+@layer utilities {
+  .bg-dots {
+    background-color: #ffffff;
+    background-image: radial-gradient(circle, rgba(0,0,0,0.05) 1px, transparent 1px);
+    background-size: 28px 28px;
+  }
+
+  .bg-stripe {
+    background-image: repeating-linear-gradient(
+      -45deg,
+      transparent,
+      transparent 6px,
+      rgba(0,0,0,0.015) 6px,
+      rgba(0,0,0,0.015) 7px
+    );
+  }
+
+  .corner-tl::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0;
+    width: 32px; height: 32px;
+    border-top: 1.5px solid rgba(254,84,17,0.5);
+    border-left: 1.5px solid rgba(254,84,17,0.5);
+    border-radius: 2px 0 0 0;
+  }
+
+  .corner-br::after {
+    content: '';
+    position: absolute;
+    bottom: 0; right: 0;
+    width: 32px; height: 32px;
+    border-bottom: 1.5px solid rgba(26,181,83,0.5);
+    border-right: 1.5px solid rgba(26,181,83,0.5);
+    border-radius: 0 0 2px 0;
+  }
+
+  /* Scroll fade-in */
+  .fade-up {
+    opacity: 0;
+    transform: translateY(28px);
+    animation: fadeUp 0.7s ease forwards;
+  }
+  .fade-up-1 { animation-delay: 0.1s; }
+  .fade-up-2 { animation-delay: 0.25s; }
+  .fade-up-3 { animation-delay: 0.4s; }
+  .fade-up-4 { animation-delay: 0.55s; }
+  .fade-up-5 { animation-delay: 0.7s; }
+
+/* Orbit ring */
+  .orbit-ring {
+    animation: spin-orbit 18s linear infinite;
+    transform-origin: center center;
+  }
+  .orbit-ring-reverse {
+    animation: spin-orbit-reverse 22s linear infinite;
+    transform-origin: center center;
+  }
+
+  /* Counter-rotate images so they stay upright */
+  .orbit-item-upright {
+    animation: counter-spin 18s linear infinite;
+  }
+  .orbit-item-upright-reverse {
+    animation: counter-spin-reverse 22s linear infinite;
+  }
+
+/* Pulse glow on CTA */
+  .pulse-glow {
+    animation: pulseGlow 3s ease-in-out infinite;
+  }
+}
+
+/* ── Keyframes ── */
+
+@keyframes fadeUp {
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes spin-orbit {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+@keyframes spin-orbit-reverse {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(-360deg); }
+}
+
+@keyframes counter-spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(-360deg); }
+}
+
+@keyframes counter-spin-reverse {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+@keyframes pulseGlow {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(254,84,17,0); }
+  50%       { box-shadow: 0 0 24px 4px rgba(254,84,17,0.25); }
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0px); }
+  50%       { transform: translateY(-10px); }
+}
+
+
