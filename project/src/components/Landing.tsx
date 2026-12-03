@@ -14,13 +14,16 @@ interface Props {
 
 /* ── 3-D circular orbit — responsive + shake to scatter ── */
 function FoodScene({ foodImages }: { foodImages: string[] }) {
-  const wrapRef    = useRef<HTMLDivElement>(null);
-  const ringRef    = useRef<HTMLDivElement>(null);
-  const platesRef  = useRef<HTMLDivElement[]>([]);
-  const angleRef   = useRef(0);
-  const rafRef     = useRef(0);
-  const scattered  = useRef(false);   // true while plates are scattered
-  const orbitPaused = useRef(false);  // pause rAF tick during scatter
+  const wrapRef     = useRef<HTMLDivElement>(null);
+  const ringRef     = useRef<HTMLDivElement>(null);
+  const iconRef     = useRef<HTMLDivElement>(null);  // centre drop target
+  const platesRef   = useRef<HTMLDivElement[]>([]);
+  const angleRef    = useRef(0);
+  const rafRef      = useRef(0);
+  const scattered   = useRef(false);
+  const orbitPaused = useRef(false);
+  const spinning    = useRef(false);   // true during icon spin
+  const dragIdx     = useRef(-1);      // which plate is being dragged
   const count = foodImages.length;
 
   useEffect(() => {
@@ -144,7 +147,44 @@ function FoodScene({ foodImages }: { foodImages: string[] }) {
         rafRef.current = requestAnimationFrame(tick);
       }
 
-      // ── parallax tilt ────────────────────────────────────
+      // ── drag-to-icon: spin the centre icon 360° fast ────
+      function spinIcon() {
+        if (spinning.current || !iconRef.current) return;
+        spinning.current = true;
+        gsap.to(iconRef.current, {
+          rotateZ: '+=360',
+          duration: 0.45,
+          ease: 'power3.in',
+          onComplete: () => {
+            gsap.set(iconRef.current!, { rotateZ: 0 });
+            spinning.current = false;
+          },
+        });
+      }
+
+      // drag events on each plate
+      platesRef.current.forEach((el, i) => {
+        if (!el) return;
+        el.setAttribute('draggable', 'true');
+        el.style.cursor = 'grab';
+        el.addEventListener('dragstart', () => { dragIdx.current = i; });
+        el.addEventListener('dragend',   () => { dragIdx.current = -1; });
+        // touch drag — long-press sets dragIdx, touchend on icon triggers spin
+        el.addEventListener('touchstart', () => { dragIdx.current = i; }, { passive: true });
+        el.addEventListener('touchend',   () => { dragIdx.current = -1; }, { passive: true });
+      });
+
+      // drop zone on the centre icon
+      if (iconRef.current) {
+        iconRef.current.style.pointerEvents = 'auto';
+        iconRef.current.addEventListener('dragover',  e => e.preventDefault());
+        iconRef.current.addEventListener('drop',      e => { e.preventDefault(); spinIcon(); });
+        // touch: if a plate touch ends over the icon area, spin
+        iconRef.current.addEventListener('touchstart', () => {
+          if (dragIdx.current !== -1) spinIcon();
+        }, { passive: true });
+      }
+
       const tilt = (mx: number, my: number) => {
         if (!ringRef.current) return;
         gsap.to(ringRef.current, { rotateY: mx * 20, rotateX: -my * 12, duration: 1.0, ease: 'power2.out' });
@@ -206,12 +246,15 @@ function FoodScene({ foodImages }: { foodImages: string[] }) {
         </span>
       </div>
 
-      {/* centre badge */}
-      <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none z-20">
-        <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-full border border-neutral-200 bg-white shadow-md flex items-center justify-center">
+      {/* centre badge — drag a plate here to spin it */}
+      <div
+        ref={iconRef}
+        className="absolute inset-0 flex flex-col items-center justify-center z-20"
+      >
+        <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-full border border-neutral-200 bg-white shadow-md flex items-center justify-center cursor-copy">
           <UtensilsCrossed className="w-5 h-5 sm:w-6 sm:h-6 text-brand-orange-500" />
         </div>
-        <p className="text-[8px] sm:text-[9px] font-bold tracking-widest uppercase text-neutral-400 mt-1.5">AFB 2026</p>
+        <p className="text-[8px] sm:text-[9px] font-bold tracking-widest uppercase text-neutral-400 mt-1.5 pointer-events-none">AFB 2026</p>
       </div>
 
       {/* ring — tilted by parallax */}
@@ -234,7 +277,7 @@ function FoodScene({ foodImages }: { foodImages: string[] }) {
             <img
               src={src}
               alt={`Food ${i + 1}`}
-              className="w-full h-full object-contain select-none pointer-events-none"
+              className="w-full h-full object-contain select-none"
               draggable={false}
             />
           </div>
@@ -413,10 +456,11 @@ onClick={e => {
       <section className="px-4 sm:px-6 py-10 sm:py-12 max-w-md mx-auto w-full">
         {stats && (
           <div className="fade-up border border-neutral-200 rounded-2xl p-4 sm:p-5 bg-neutral-50">
-            <div className="flex items-baseline justify-between mb-3">
-              <span className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-widest text-neutral-400">Spots claimed</span>
-              <span className="font-display text-lg sm:text-xl font-black tabular-nums text-neutral-900">
-                {stats.registered}<span className="text-neutral-300 text-sm font-normal"> / 500</span>
+            <div className="flex items-center justify-between mb-3">
+              <span className="text-xs font-semibold uppercase tracking-widest text-neutral-400">Spots claimed</span>
+              <span className="text-sm font-semibold text-neutral-500">
+                <span className="text-2xl font-bold text-neutral-900 tabular-nums">{stats.registered}</span>
+                {' '}<span className="text-neutral-400">/ 500</span>
               </span>
             </div>
             <div className="h-1.5 bg-neutral-200 rounded-full overflow-hidden">
@@ -424,6 +468,10 @@ onClick={e => {
                 className="h-full rounded-full bg-gradient-to-r from-brand-green-500 to-brand-orange-500 transition-all duration-700"
                 style={{ width: `${Math.min(100, (stats.registered / stats.capacity) * 100)}%` }}
               />
+            </div>
+            <div className="flex justify-between mt-2">
+              <span className="text-[10px] text-neutral-400">{stats.capacity - stats.registered} spots left</span>
+              <span className="text-[10px] text-neutral-400">{Math.round((stats.registered / stats.capacity) * 100)}% full</span>
             </div>
           </div>
         )}
@@ -448,14 +496,14 @@ onClick={e => {
 
         <div className="flex flex-col gap-3 sm:gap-4">
           <PackageCard
-            title="General Package" subtitle="GH₵ 500 · Standard party discount" badge="Party Discount"
+            title="General Package" subtitle="GH₵ 200 · Standard party discount" badge="Party Discount"
             count={stats?.general ?? 0} disabled={soldOut} onClick={() => onGoToTicket('general')}
             delay="0.1s"
             icon={<div className="w-10 h-10 sm:w-11 sm:h-11 border border-neutral-200 bg-neutral-50 flex items-center justify-center shrink-0 rounded-xl"><TicketIcon className="w-4 h-4 sm:w-5 sm:h-5 text-brand-orange-500" /></div>}
             accent="bg-orange-50 text-brand-orange-600 border border-orange-100"
           />
           <PackageCard
-            title="Student Package" subtitle="GH₵ 500 · Extra discount with valid student ID" badge="Student Discount"
+            title="Student Package" subtitle="GH₵ 100 · Extra discount with valid student ID" badge="Student Discount"
             count={stats?.student ?? 0} disabled={soldOut} onClick={() => onGoToTicket('student')}
             delay="0.25s"
             icon={<div className="w-10 h-10 sm:w-11 sm:h-11 border border-neutral-200 bg-neutral-50 flex items-center justify-center shrink-0 rounded-xl"><GraduationCap className="w-4 h-4 sm:w-5 sm:h-5 text-brand-green-600" /></div>}
@@ -471,7 +519,7 @@ onClick={e => {
         <div className="flex-1 h-px bg-neutral-100" />
       </div>
       <p className="text-[9px] sm:text-[10px] text-neutral-300 tracking-widest uppercase text-center pb-10 px-4">
-        Acheke Food Bazar 2026 · One barcode per person · Each code scans once · GH₵ 500
+        Acheke Food Bazar 2026 · One barcode per person · Each code scans once
       </p>
     </div>
   );

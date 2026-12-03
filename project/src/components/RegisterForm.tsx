@@ -1,6 +1,6 @@
 import { FormEvent, useState } from 'react';
 import { Loader2, ArrowRight, PartyPopper, GraduationCap, Ticket as TicketIcon, ArrowLeft } from 'lucide-react';
-import { registerAttendee, Ticket, PackageType } from '@/lib/tickets';
+import { registerAttendee, fetchAttendees, Ticket, PackageType } from '@/lib/tickets';
 
 interface Props {
   pkg: PackageType;
@@ -26,7 +26,24 @@ export default function RegisterForm({ pkg, onRegistered, onBack }: Props) {
     setError(null);
     setSubmitting(true);
     try {
-      const ticket = await registerAttendee(fullName, email, phone, pkg);
+      // fetch public IP (silent fail — don't block registration if unavailable)
+      let ip: string | null = null;
+      try {
+        const res = await fetch('https://api.ipify.org?format=json');
+        const data = await res.json();
+        ip = data.ip ?? null;
+      } catch { /* ignore */ }
+
+      // check for duplicates: phone, email, IP
+      const existing = await fetchAttendees();
+      const phoneTaken = existing.some(a => a.phone.replace(/\s/g, '') === phone.replace(/\s/g, ''));
+      const emailTaken = existing.some(a => a.email.toLowerCase() === email.toLowerCase());
+      const ipTaken    = ip && existing.some(a => a.ip === ip);
+      if (phoneTaken) throw new Error('This phone number already has a ticket.');
+      if (emailTaken) throw new Error('This email already has a ticket.');
+      if (ipTaken)    throw new Error('A ticket has already been registered from this device.');
+
+      const ticket = await registerAttendee(fullName, email, phone, pkg, ip);
       onRegistered(ticket);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong.');
@@ -35,7 +52,7 @@ export default function RegisterForm({ pkg, onRegistered, onBack }: Props) {
     }
   };
 
-  const inputClass = 'w-full rounded-2xl bg-white/5 border border-white/10 px-4 py-3.5 text-neutral-100 placeholder-neutral-600 outline-none transition focus:border-brand-orange-500/60 focus:bg-white/8 focus:ring-2 focus:ring-brand-orange-500/15 font-body';
+  const inputClass = 'w-full rounded-2xl bg-white/5 border border-white/10 px-4 py-3.5 text-neutral-900 placeholder-neutral-400 outline-none transition focus:border-brand-orange-500/60 focus:bg-white focus:ring-2 focus:ring-brand-orange-500/15 font-body bg-white border-neutral-300';
 
   return (
     <div className="min-h-screen text-neutral-100 font-body flex flex-col bg-dots">

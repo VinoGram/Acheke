@@ -7,15 +7,29 @@ CREATE TABLE IF NOT EXISTS registrations (
   full_name text NOT NULL,
   email text NOT NULL,
   phone text NOT NULL,
+  ip text,
   package text NOT NULL DEFAULT 'general',
   checked_in_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
+-- add ip column to existing deployments
+ALTER TABLE registrations ADD COLUMN IF NOT EXISTS ip text;
+
 CREATE UNIQUE INDEX IF NOT EXISTS registrations_ticket_number_key
   ON registrations (ticket_number);
 
-CREATE OR REPLACE FUNCTION register_ticket(p_full_name text, p_email text, p_phone text, p_package text)
+-- unique constraints to prevent duplicates at DB level
+CREATE UNIQUE INDEX IF NOT EXISTS registrations_email_key
+  ON registrations (lower(email));
+
+CREATE UNIQUE INDEX IF NOT EXISTS registrations_phone_key
+  ON registrations (regexp_replace(phone, '\s', '', 'g'));
+
+CREATE UNIQUE INDEX IF NOT EXISTS registrations_ip_key
+  ON registrations (ip) WHERE ip IS NOT NULL;
+
+CREATE OR REPLACE FUNCTION register_ticket(p_full_name text, p_email text, p_phone text, p_package text, p_ip text DEFAULT NULL)
 RETURNS json
 LANGUAGE plpgsql
 AS $$
@@ -37,11 +51,22 @@ BEGIN
     RAISE EXCEPTION 'Please choose a valid package';
   END IF;
 
+  -- duplicate checks at DB level
+  IF EXISTS (SELECT 1 FROM registrations WHERE lower(email) = lower(btrim(p_email))) THEN
+    RAISE EXCEPTION 'This email already has a ticket';
+  END IF;
+  IF EXISTS (SELECT 1 FROM registrations WHERE regexp_replace(phone, '\s', '', 'g') = regexp_replace(btrim(p_phone), '\s', '', 'g')) THEN
+    RAISE EXCEPTION 'This phone number already has a ticket';
+  END IF;
+  IF p_ip IS NOT NULL AND EXISTS (SELECT 1 FROM registrations WHERE ip = p_ip) THEN
+    RAISE EXCEPTION 'A ticket has already been registered from this device';
+  END IF;
+
   PERFORM pg_advisory_xact_lock(748291065);
 
   SELECT count(*) INTO v_count FROM registrations;
-  IF v_count >= 200 THEN
-    RAISE EXCEPTION 'Registration is full - all 200 spots for Acheke Food Bazar 2026 have been taken';
+  IF v_count >= 500 THEN
+    RAISE EXCEPTION 'Registration is full - all 500 spots for Acheke Food Bazar 2026 have been taken';
   END IF;
 
   LOOP
@@ -52,8 +77,8 @@ BEGIN
     EXIT WHEN NOT EXISTS (SELECT 1 FROM registrations WHERE ticket_code = v_code);
   END LOOP;
 
-  INSERT INTO registrations (ticket_number, ticket_code, full_name, email, phone, package)
-  VALUES (v_count + 1, v_code, btrim(p_full_name), btrim(p_email), btrim(p_phone), p_package)
+  INSERT INTO registrations (ticket_number, ticket_code, full_name, email, phone, ip, package)
+  VALUES (v_count + 1, v_code, btrim(p_full_name), btrim(p_email), btrim(p_phone), p_ip, p_package)
   RETURNING * INTO v_ticket;
 
   RETURN json_build_object(

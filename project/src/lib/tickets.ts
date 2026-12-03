@@ -9,6 +9,7 @@ export interface Attendee {
   full_name: string;
   email: string;
   phone: string;
+  ip: string | null;
   package: PackageType;
   checked_in_at: string | null;
   created_at: string;
@@ -54,9 +55,10 @@ export async function registerAttendee(
   fullName: string,
   email: string,
   phone: string,
-  pkg: PackageType
+  pkg: PackageType,
+  ip: string | null,
 ): Promise<Ticket> {
-  const rows = await sql`SELECT register_ticket(${fullName}, ${email}, ${phone}, ${pkg}) AS result`;
+  const rows = await sql`SELECT register_ticket(${fullName}, ${email}, ${phone}, ${pkg}, ${ip}) AS result`;
   const result = rows[0].result;
   if (result.error) throw new Error(result.error);
   return result as Ticket;
@@ -69,7 +71,7 @@ export async function checkInTicket(code: string): Promise<CheckInResult> {
 
 export async function fetchAttendees(): Promise<Attendee[]> {
   const rows = await sql`
-    SELECT id, ticket_number, ticket_code, full_name, email, phone, package, checked_in_at, created_at
+    SELECT id, ticket_number, ticket_code, full_name, email, phone, ip, package, checked_in_at, created_at
     FROM registrations
     ORDER BY ticket_number ASC
   `;

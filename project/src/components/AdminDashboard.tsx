@@ -89,7 +89,7 @@ export default function AdminDashboard({ onGoToScanner, onLogout }: Props) {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search name, email, phone or code…"
-              className="w-full rounded-2xl bg-white/5 border border-white/10 pl-11 pr-4 py-3.5 text-sm text-neutral-100 placeholder-neutral-600 outline-none focus:border-brand-orange-500/40 transition"
+              className="w-full rounded-2xl bg-white border border-neutral-300 pl-11 pr-4 py-3.5 text-sm text-neutral-900 placeholder-neutral-400 outline-none focus:border-brand-orange-500/60 transition"
             />
           </div>
           <div className="flex gap-2 flex-wrap">
@@ -148,7 +148,7 @@ export default function AdminDashboard({ onGoToScanner, onLogout }: Props) {
                 </div>
                 <div className="shrink-0 text-right">
                   <p className="font-display font-black text-xl text-neutral-300">#{a.ticket_number}</p>
-                  <p className="text-[10px] text-neutral-700">of 200</p>
+                  <p className="text-[10px] text-neutral-700">of 500</p>
                 </div>
               </div>
             </div>
