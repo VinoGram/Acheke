@@ -16,20 +16,39 @@ interface Props {
 function FoodScene({ foodImages }: { foodImages: string[] }) {
   const wrapRef     = useRef<HTMLDivElement>(null);
   const ringRef     = useRef<HTMLDivElement>(null);
-  const iconRef     = useRef<HTMLDivElement>(null);  // centre drop target
+  const iconRef     = useRef<HTMLDivElement>(null);
   const platesRef   = useRef<HTMLDivElement[]>([]);
   const angleRef    = useRef(0);
   const rafRef      = useRef(0);
   const scattered   = useRef(false);
   const orbitPaused = useRef(false);
-  const spinning    = useRef(false);   // true during icon spin
-  const dragIdx     = useRef(-1);      // which plate is being dragged
+  const spinning    = useRef(false);
+  const dragIdx     = useRef(-1);
   const count = foodImages.length;
 
   useEffect(() => {
-    if (!wrapRef.current || !ringRef.current) return;
+    if (!wrapRef.current) return;
 
-    const W       = wrapRef.current.offsetWidth;
+    let cleanup: (() => void) | null = null;
+
+    // wait until the element has a real width
+    const ro = new ResizeObserver(entries => {
+      const W = entries[0].contentRect.width;
+      if (W === 0) return;
+      ro.disconnect();
+      cleanup = init(W);
+    });
+    ro.observe(wrapRef.current);
+
+    return () => {
+      ro.disconnect();
+      cleanup?.();
+    };
+  }, [foodImages]);
+
+  function init(W: number) {
+    if (!wrapRef.current) return () => {};
+
     const RADIUS  = Math.round(W * 0.34);
     const SIZE    = Math.round(W * 0.22);
     const SCENE_H = RADIUS * 2 + SIZE + 20;
@@ -38,12 +57,20 @@ function FoodScene({ foodImages }: { foodImages: string[] }) {
 
     wrapRef.current.style.height = `${SCENE_H}px`;
 
+    // update SVG orbit guide
+    const circle = wrapRef.current.querySelector('circle');
+    if (circle) {
+      circle.setAttribute('cx', String(CX));
+      circle.setAttribute('cy', String(CY));
+      circle.setAttribute('r',  String(RADIUS));
+    }
+
+    // set all plates to center
     platesRef.current.forEach(el => {
       if (!el) return;
-      gsap.set(el, { width: SIZE, height: SIZE, x: CX - SIZE / 2, y: CY - SIZE / 2 });
+      gsap.set(el, { width: SIZE, height: SIZE, x: CX - SIZE / 2, y: CY - SIZE / 2, opacity: 0, scale: 0 });
     });
 
-    // ── helpers ──────────────────────────────────────────────
     function orbitPos(angle: number, i: number) {
       const a = ((angle + (360 / count) * i) * Math.PI) / 180;
       return {
@@ -55,22 +82,16 @@ function FoodScene({ foodImages }: { foodImages: string[] }) {
 
     function scatter() {
       if (scattered.current) return;
-      scattered.current  = true;
+      scattered.current   = true;
       orbitPaused.current = true;
-
       platesRef.current.forEach((el, i) => {
         if (!el) return;
-        // fling each plate to a random position outside the orbit
-        const angle  = Math.random() * 360;
-        const dist   = RADIUS * (1.4 + Math.random() * 0.8);
-        const rad    = (angle * Math.PI) / 180;
-        const tx     = CX - SIZE / 2 + Math.sin(rad) * dist;
-        const ty     = CY - SIZE / 2 - Math.cos(rad) * dist;
-        const spin   = (Math.random() - 0.5) * 720;
-
+        const rad  = (Math.random() * 360 * Math.PI) / 180;
+        const dist = RADIUS * (1.4 + Math.random() * 0.8);
         gsap.to(el, {
-          x: tx, y: ty,
-          rotateZ: spin,
+          x: CX - SIZE / 2 + Math.sin(rad) * dist,
+          y: CY - SIZE / 2 - Math.cos(rad) * dist,
+          rotateZ: (Math.random() - 0.5) * 720,
           scale: 0.5 + Math.random() * 0.5,
           opacity: 0.6,
           duration: 0.55,
@@ -86,12 +107,9 @@ function FoodScene({ foodImages }: { foodImages: string[] }) {
       platesRef.current.forEach((el, i) => {
         if (!el) return;
         const { x, y, depth } = orbitPos(angleRef.current, i);
-        const scale = 0.65 + depth * 0.45;
-
         gsap.to(el, {
-          x, y,
-          rotateZ: 0,
-          scale,
+          x, y, rotateZ: 0,
+          scale: 0.65 + depth * 0.45,
           opacity: 1,
           duration: 0.9,
           delay: i * 0.07,
@@ -105,137 +123,118 @@ function FoodScene({ foodImages }: { foodImages: string[] }) {
       });
     }
 
-    // ── entrance burst ───────────────────────────────────────
-    const ctx = gsap.context(() => {
-      platesRef.current.forEach((el, i) => {
-        if (!el) return;
-        const { x, y } = orbitPos(0, i);
-        gsap.fromTo(
-          el,
-          { x: CX - SIZE / 2, y: CY - SIZE / 2, scale: 0, opacity: 0, rotateZ: -180 },
-          {
-            x, y, scale: 1, opacity: 1, rotateZ: 0,
-            duration: 1.0,
-            delay: i * 0.12,
-            ease: 'back.out(1.6)',
-            onComplete: () => startOrbit(),
-          },
-        );
+    function spinIcon() {
+      if (spinning.current || !iconRef.current) return;
+      spinning.current = true;
+      gsap.to(iconRef.current, {
+        rotateZ: '+=360',
+        duration: 0.45,
+        ease: 'power3.in',
+        onComplete: () => {
+          gsap.set(iconRef.current!, { rotateZ: 0 });
+          spinning.current = false;
+        },
       });
+    }
 
-      // ── orbit rAF loop ───────────────────────────────────
-      let started = false;
-      function startOrbit() {
-        if (started) return;
-        started = true;
-        function tick() {
-          if (!orbitPaused.current) {
-            angleRef.current += 0.25;
-            platesRef.current.forEach((el, i) => {
-              if (!el) return;
-              const { x, y, depth } = orbitPos(angleRef.current, i);
-              const scale = 0.65 + depth * 0.45;
-              gsap.set(el, {
-                x, y, scale,
-                zIndex: Math.round(depth * 10),
-                filter: `drop-shadow(0 ${4 + depth * 12}px ${8 + depth * 16}px rgba(0,0,0,${0.08 + depth * 0.13}))`,
-              });
+    // entrance burst
+    platesRef.current.forEach((el, i) => {
+      if (!el) return;
+      const { x, y } = orbitPos(0, i);
+      gsap.fromTo(el,
+        { x: CX - SIZE / 2, y: CY - SIZE / 2, scale: 0, opacity: 0, rotateZ: -180 },
+        {
+          x, y, scale: 1, opacity: 1, rotateZ: 0,
+          duration: 1.0,
+          delay: 0.1 + i * 0.12,
+          ease: 'back.out(1.6)',
+          onComplete: i === count - 1 ? startOrbit : undefined,
+        },
+      );
+    });
+
+    // orbit rAF loop
+    let orbitStarted = false;
+    function startOrbit() {
+      if (orbitStarted) return;
+      orbitStarted = true;
+      function tick() {
+        if (!orbitPaused.current) {
+          angleRef.current += 0.25;
+          platesRef.current.forEach((el, i) => {
+            if (!el) return;
+            const { x, y, depth } = orbitPos(angleRef.current, i);
+            gsap.set(el, {
+              x, y,
+              scale: 0.65 + depth * 0.45,
+              zIndex: Math.round(depth * 10),
+              filter: `drop-shadow(0 ${4 + depth * 12}px ${8 + depth * 16}px rgba(0,0,0,${0.08 + depth * 0.13}))`,
             });
-          }
-          rafRef.current = requestAnimationFrame(tick);
+          });
         }
         rafRef.current = requestAnimationFrame(tick);
       }
-
-      // ── drag-to-icon: spin the centre icon 360° fast ────
-      function spinIcon() {
-        if (spinning.current || !iconRef.current) return;
-        spinning.current = true;
-        gsap.to(iconRef.current, {
-          rotateZ: '+=360',
-          duration: 0.45,
-          ease: 'power3.in',
-          onComplete: () => {
-            gsap.set(iconRef.current!, { rotateZ: 0 });
-            spinning.current = false;
-          },
-        });
-      }
-
-      // drag events on each plate
-      platesRef.current.forEach((el, i) => {
-        if (!el) return;
-        el.setAttribute('draggable', 'true');
-        el.style.cursor = 'grab';
-        el.addEventListener('dragstart', () => { dragIdx.current = i; });
-        el.addEventListener('dragend',   () => { dragIdx.current = -1; });
-        // touch drag — long-press sets dragIdx, touchend on icon triggers spin
-        el.addEventListener('touchstart', () => { dragIdx.current = i; }, { passive: true });
-        el.addEventListener('touchend',   () => { dragIdx.current = -1; }, { passive: true });
-      });
-
-      // drop zone on the centre icon
-      if (iconRef.current) {
-        iconRef.current.style.pointerEvents = 'auto';
-        iconRef.current.addEventListener('dragover',  e => e.preventDefault());
-        iconRef.current.addEventListener('drop',      e => { e.preventDefault(); spinIcon(); });
-        // touch: if a plate touch ends over the icon area, spin
-        iconRef.current.addEventListener('touchstart', () => {
-          if (dragIdx.current !== -1) spinIcon();
-        }, { passive: true });
-      }
-
-      const tilt = (mx: number, my: number) => {
-        if (!ringRef.current) return;
-        gsap.to(ringRef.current, { rotateY: mx * 20, rotateX: -my * 12, duration: 1.0, ease: 'power2.out' });
-      };
-      const onMouse = (e: MouseEvent) =>
-        tilt((e.clientX / window.innerWidth - 0.5) * 2, (e.clientY / window.innerHeight - 0.5) * 2);
-      const onTouch = (e: TouchEvent) => {
-        const t = e.touches[0];
-        tilt((t.clientX / window.innerWidth - 0.5) * 2, (t.clientY / window.innerHeight - 0.5) * 2);
-      };
-
-      // ── shake detection via DeviceMotion ─────────────────
-      let lastShake = 0;
-      let lastAcc   = { x: 0, y: 0, z: 0 };
-      const SHAKE_THRESHOLD = 18; // m/s² — adjust if too sensitive
-
-      const onMotion = (e: DeviceMotionEvent) => {
-        const acc = e.accelerationIncludingGravity;
-        if (!acc) return;
-        const ax = acc.x ?? 0, ay = acc.y ?? 0, az = acc.z ?? 0;
-        const delta = Math.abs(ax - lastAcc.x) + Math.abs(ay - lastAcc.y) + Math.abs(az - lastAcc.z);
-        lastAcc = { x: ax, y: ay, z: az };
-        const now = Date.now();
-        if (delta > SHAKE_THRESHOLD && now - lastShake > 1200) {
-          lastShake = now;
-          scatter();
-        }
-      };
-
-      window.addEventListener('mousemove', onMouse);
-      window.addEventListener('touchmove', onTouch, { passive: true });
-      window.addEventListener('devicemotion', onMotion);
-
-      return () => {
-        window.removeEventListener('mousemove', onMouse);
-        window.removeEventListener('touchmove', onTouch);
-        window.removeEventListener('devicemotion', onMotion);
-        cancelAnimationFrame(rafRef.current);
-      };
-    }, wrapRef);
-
-    // update SVG orbit guide
-    const svg = wrapRef.current.querySelector('circle');
-    if (svg) {
-      svg.setAttribute('cx', String(CX));
-      svg.setAttribute('cy', String(CY));
-      svg.setAttribute('r',  String(RADIUS));
+      rafRef.current = requestAnimationFrame(tick);
     }
 
-    return () => ctx.revert();
-  }, [foodImages]);
+    // drag events on plates
+    platesRef.current.forEach((el, i) => {
+      if (!el) return;
+      el.setAttribute('draggable', 'true');
+      el.style.cursor = 'grab';
+      el.addEventListener('dragstart', () => { dragIdx.current = i; });
+      el.addEventListener('dragend',   () => { dragIdx.current = -1; });
+      el.addEventListener('touchstart', () => { dragIdx.current = i; }, { passive: true });
+      el.addEventListener('touchend',   () => { dragIdx.current = -1; }, { passive: true });
+    });
+
+    // drop zone on centre icon
+    if (iconRef.current) {
+      iconRef.current.style.pointerEvents = 'auto';
+      iconRef.current.addEventListener('dragover', e => e.preventDefault());
+      iconRef.current.addEventListener('drop', e => { e.preventDefault(); spinIcon(); });
+      iconRef.current.addEventListener('touchstart', () => {
+        if (dragIdx.current !== -1) spinIcon();
+      }, { passive: true });
+    }
+
+    // parallax tilt
+    const tilt = (mx: number, my: number) => {
+      if (!ringRef.current) return;
+      gsap.to(ringRef.current, { rotateY: mx * 20, rotateX: -my * 12, duration: 1.0, ease: 'power2.out' });
+    };
+    const onMouse = (e: MouseEvent) =>
+      tilt((e.clientX / window.innerWidth - 0.5) * 2, (e.clientY / window.innerHeight - 0.5) * 2);
+    const onTouch = (e: TouchEvent) => {
+      const t = e.touches[0];
+      tilt((t.clientX / window.innerWidth - 0.5) * 2, (t.clientY / window.innerHeight - 0.5) * 2);
+    };
+
+    // shake detection
+    let lastShake = 0;
+    let lastAcc   = { x: 0, y: 0, z: 0 };
+    const onMotion = (e: DeviceMotionEvent) => {
+      const acc = e.accelerationIncludingGravity;
+      if (!acc) return;
+      const ax = acc.x ?? 0, ay = acc.y ?? 0, az = acc.z ?? 0;
+      const delta = Math.abs(ax - lastAcc.x) + Math.abs(ay - lastAcc.y) + Math.abs(az - lastAcc.z);
+      lastAcc = { x: ax, y: ay, z: az };
+      const now = Date.now();
+      if (delta > 18 && now - lastShake > 1200) { lastShake = now; scatter(); }
+    };
+
+    window.addEventListener('mousemove', onMouse);
+    window.addEventListener('touchmove', onTouch, { passive: true });
+    window.addEventListener('devicemotion', onMotion);
+
+    return () => {
+      window.removeEventListener('mousemove', onMouse);
+      window.removeEventListener('touchmove', onTouch);
+      window.removeEventListener('devicemotion', onMotion);
+      cancelAnimationFrame(rafRef.current);
+      gsap.killTweensOf(platesRef.current);
+    };
+  }
 
   return (
     <div ref={wrapRef} className="relative w-full" style={{ perspective: '900px' }}>
